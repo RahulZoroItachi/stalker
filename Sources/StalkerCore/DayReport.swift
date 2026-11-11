@@ -128,18 +128,48 @@ private func timelineRows(_ slices: [Slice], bucketSecs: Int, rules: RuleSet) ->
     return rows
 }
 
-public func renderDay(_ ivs: [Interval], notes: [Note] = [], bucketSecs: Int, rules: RuleSet,
-                      timeZone: TimeZone, from: Int, to: Int,
-                      options: RenderOptions = RenderOptions()) -> String {
-    // Notes claim only what no app held, so resolution happens before slicing: the
-    // recorded intervals come back trimmed to the time no note explained, and the
-    // claims become slices of their own.
+/// One day's slices, with the note claims that produced some of them.
+///
+/// Notes claim only what no app held, so resolution happens before slicing: the
+/// recorded intervals come back trimmed to the time no note explained, and the
+/// claims become slices of their own.
+///
+/// Shared rather than inlined because the menu bar reads the same day the report
+/// does. Two copies of this would drift, and the symptom would be a bar quietly
+/// disagreeing with `stalker report` about how long the day was.
+public func daySlices(_ ivs: [Interval], notes: [Note] = [], bucketSecs: Int, rules: RuleSet,
+                      from: Int, to: Int) -> (slices: [Slice], claims: [NoteClaim]) {
     let resolved = resolveNotes(intervals: ivs, notes: notes, range: Span(from, to))
     let all = slice(resolved.intervals, bucketSecs: bucketSecs, rules: rules, from: from, to: to)
              + noteSlices(resolved.claims, bucketSecs: bucketSecs)
+    return (all, resolved.claims)
+}
+
+/// Seconds filed under one category for a day, hand-logged time included.
+///
+/// A parent's figure is the whole of what was spent under it, subcategories and
+/// all, which is what makes "work" a usable target.
+public func categorySeconds(_ category: String, intervals: [Interval], notes: [Note],
+                            bucketSecs: Int, rules: RuleSet, from: Int, to: Int) -> Int {
+    let cats = totals(daySlices(intervals, notes: notes, bucketSecs: bucketSecs,
+                                rules: rules, from: from, to: to).slices)
+    if let hit = cats.first(where: { $0.category == category }) { return hit.seconds }
+    // `totals` rows are parents only, so a "work/Meeting" is not found above. It is
+    // still a real category someone can name, and answering 0 would be a lie.
+    guard let leaf = categoryLeaf(category),
+          let parent = cats.first(where: { $0.category == categoryParent(category) })
+    else { return 0 }
+    return parent.subcategories.first { $0.name == leaf }?.seconds ?? 0
+}
+
+public func renderDay(_ ivs: [Interval], notes: [Note] = [], bucketSecs: Int, rules: RuleSet,
+                      timeZone: TimeZone, from: Int, to: Int,
+                      options: RenderOptions = RenderOptions()) -> String {
+    let (all, claims) = daySlices(ivs, notes: notes, bucketSecs: bucketSecs, rules: rules,
+                                  from: from, to: to)
     // Whether anything was actually logged by hand decides the wording below. A note
     // for another day leaves this day exactly as it was, so it must not change it.
-    let hasLogged = resolved.claims.contains { $0.claimed > 0 }
+    let hasLogged = claims.contains { $0.claimed > 0 }
     var lines = [dayHeading(from, timeZone), ""]
 
     guard !all.isEmpty else {
@@ -292,7 +322,7 @@ public func renderDay(_ ivs: [Interval], notes: [Note] = [], bucketSecs: Int, ru
     // --- notes that logged less than they stated ---
     // Silence here would read as a tracker that lost time.
     let byLine = Dictionary(notes.map { ($0.line, $0) }, uniquingKeysWith: { a, _ in a })
-    let short = resolved.claims.filter { $0.claimed < $0.stated }
+    let short = claims.filter { $0.claimed < $0.stated }
     if !short.isEmpty {
         lines.append("")
         lines.append("notes")

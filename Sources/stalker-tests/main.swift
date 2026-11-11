@@ -1375,6 +1375,9 @@ import StalkerMac
     setupTests(t)
     gridTests(t)
     gridRenderTests(t)
+    barTitleTests(t)
+    barMenuTests(t)
+    barFigureTests(t)
 
     return t.summary()
 }

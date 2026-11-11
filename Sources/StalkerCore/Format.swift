@@ -14,6 +14,43 @@ public func formatDuration(_ secs: Int) -> String {
     return h > 0 ? "\(h)h \(String(format: "%02d", m))m" : "\(m)m"
 }
 
+/// "2h 20m / 6.5 h", the whole of what the menu bar says.
+///
+/// The elapsed half is `formatDuration`, so the bar and the report never word the
+/// same day differently. Nothing clamps at the goal: an overlong day is worth
+/// seeing, and a bar stuck at the target would hide it.
+///
+/// `nil` seconds means the day could not be read at all, which is a different
+/// thing from a day with no work in it and has to look different.
+public func barTitle(workSeconds: Int?, goalHours: Double) -> String {
+    "\(workSeconds.map(formatDuration) ?? "—") / \(formatGoal(goalHours)) h"
+}
+
+/// "Today: 1h 14m of 6.5 h", the same reading worded for the menu that has room
+/// for words.
+public func menuHeading(workSeconds: Int?, goalHours: Double) -> String {
+    guard let secs = workSeconds else { return "Today: nothing read" }
+    return "Today: \(formatDuration(secs)) of \(formatGoal(goalHours)) h"
+}
+
+/// A goal of 6.5 has a decimal worth printing. One of 7 does not, and "7.0 h" reads
+/// like a measurement rather than a target.
+public func formatGoal(_ hours: Double) -> String {
+    hours == hours.rounded() ? String(Int(hours)) : String(hours)
+}
+
+/// Hours typed into the goal box, or nil if that was not a goal.
+///
+/// Zero is rejected along with the nonsense: a goal of zero would render as
+/// "1h 14m / 0 h" and mean nothing. A day is the ceiling for the same reason.
+public func parseGoalHours(_ text: String) -> Double? {
+    var s = text.trimmingCharacters(in: .whitespaces)
+    // "8h" is what a person types when asked for hours, so it is not a mistake.
+    if s.lowercased().hasSuffix("h") { s = String(s.dropLast()).trimmingCharacters(in: .whitespaces) }
+    guard let hours = Double(s), hours > 0, hours <= 24 else { return nil }
+    return hours
+}
+
 /// Replace the home directory prefix with `~`.
 ///
 /// The prefix must end at a separator. Without that check `/Users/alexother` would
