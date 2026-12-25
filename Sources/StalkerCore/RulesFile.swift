@@ -13,6 +13,10 @@ public struct Rule: Sendable, Equatable {
     public let app: String?
     public let appName: String?
     public let context: String?
+    /// Glob against the window title. It exists for pages a URL cannot tell apart:
+    /// every YouTube video records the same `youtube.com/watch`, because the query
+    /// holding the video id is dropped at collection, but the title still names it.
+    public let title: String?
     public let category: String
     /// Does time with no input still count as this category?
     ///
@@ -24,14 +28,19 @@ public struct Rule: Sendable, Equatable {
     /// abandoned desk, and the rule file has to say which it is.
     public let idleCounts: Bool
 
-    public init(app: String?, appName: String?, context: String?, category: String,
-                idleCounts: Bool = false) {
-        self.app = app; self.appName = appName; self.context = context; self.category = category
+    public init(app: String?, appName: String?, context: String?, title: String? = nil,
+                category: String, idleCounts: Bool = false) {
+        self.app = app; self.appName = appName; self.context = context; self.title = title
+        self.category = category
         self.idleCounts = idleCounts
     }
 
     /// Specificity tier. Lower wins. Spec §7.2.
+    ///
+    /// A title names one page, which is narrower than any URL glob, so a title rule
+    /// outranks everything. Otherwise `*youtube.com/*` would claim the page first.
     public var tier: Int {
+        if title != nil { return 0 }
         let hasApp = app != nil || appName != nil
         let hasContext = context != nil
         if hasApp && hasContext { return 1 }
@@ -77,10 +86,10 @@ public enum RulesError: Error, Equatable, CustomStringConvertible {
     public var description: String {
         switch self {
         case .syntax(let l, let t):         return "rules.toml line \(l): cannot parse \"\(t)\""
-        case .unknownKey(let l, let k):     return "rules.toml line \(l): unknown key \"\(k)\" (expected app, app_name, context, category, or idle_counts)"
+        case .unknownKey(let l, let k):     return "rules.toml line \(l): unknown key \"\(k)\" (expected app, app_name, context, title, category, or idle_counts)"
         case .missingCategory(let l):       return "rules.toml line \(l): this [[rule]] has no category"
         case .keyOutsideRule(let l, let k): return "rules.toml line \(l): \"\(k)\" appears before any [[rule]] header"
-        case .ruleMatchesEverything(let l): return "rules.toml line \(l): this [[rule]] has no app, app_name, or context, so it would match everything"
+        case .ruleMatchesEverything(let l): return "rules.toml line \(l): this [[rule]] has no app, app_name, context, or title, so it would match everything"
         case .notABoolean(let l, let k):    return "rules.toml line \(l): \"\(k)\" expects true or false, unquoted"
         case .activitySlash(let l, let n):  return "rules.toml line \(l): activity \"\(n)\" cannot contain \"/\" — a slash reads as a subcategory, so it would split into two rows. Use a hyphen."
         case .emptyActivityName(let l):     return "rules.toml line \(l): empty activity name (a stray comma?)"
@@ -101,7 +110,7 @@ public func parseRules(_ text: String, homeDirectory: String) throws -> RuleSet 
     var restNames: [String] = []
     var restLine = 0
 
-    var app: String?, appName: String?, context: String?, category: String?
+    var app: String?, appName: String?, context: String?, title: String?, category: String?
     var idleCounts = false
     var ruleStartLine = 0
     var inRule = false
@@ -109,12 +118,12 @@ public func parseRules(_ text: String, homeDirectory: String) throws -> RuleSet 
     func flush() throws {
         guard inRule else { return }
         guard let cat = category else { throw RulesError.missingCategory(line: ruleStartLine) }
-        guard app != nil || appName != nil || context != nil else {
+        guard app != nil || appName != nil || context != nil || title != nil else {
             throw RulesError.ruleMatchesEverything(line: ruleStartLine)
         }
-        rules.append(Rule(app: app, appName: appName, context: context, category: cat,
-                          idleCounts: idleCounts))
-        app = nil; appName = nil; context = nil; category = nil; idleCounts = false
+        rules.append(Rule(app: app, appName: appName, context: context, title: title,
+                          category: cat, idleCounts: idleCounts))
+        app = nil; appName = nil; context = nil; title = nil; category = nil; idleCounts = false
     }
 
     for (idx, rawLine) in text.split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
@@ -174,6 +183,7 @@ public func parseRules(_ text: String, homeDirectory: String) throws -> RuleSet 
         case "app":      app = value
         case "app_name": appName = value
         case "context":  context = expandTilde(value, home: homeDirectory)
+        case "title":    title = value
         case "category": category = value
         default:         throw RulesError.unknownKey(line: lineNo, key: key)
         }

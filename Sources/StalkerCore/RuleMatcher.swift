@@ -12,6 +12,9 @@ public func matches(_ rule: Rule, _ iv: Interval) -> Bool {
     if let pattern = rule.context {
         guard let ctx = iv.context, globMatches(pattern, ctx) else { return false }
     }
+    if let pattern = rule.title {
+        guard let t = iv.title, globMatches(pattern, t) else { return false }
+    }
     return true
 }
 
