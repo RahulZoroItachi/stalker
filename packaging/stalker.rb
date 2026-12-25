@@ -13,8 +13,8 @@
 class Stalker < Formula
   desc "Local activity tracker that never leaves your machine"
   homepage "https://github.com/RahulZoroItachi/stalker"
-  url "https://github.com/RahulZoroItachi/stalker/archive/refs/tags/v0.1.6.tar.gz"
-  sha256 "6d2e3d3514f341a8b32367c671c4746258595264b5ca4c89fd768b926285913e"
+  url "https://github.com/RahulZoroItachi/stalker/archive/refs/tags/v0.1.7.tar.gz"
+  sha256 "3d26cc2fc0ec58ed492879c15c4ffebe139e1525da8ec368c0b1392512acbf84"
   license "MIT"
   head "https://github.com/RahulZoroItachi/stalker.git", branch: "main"
 
